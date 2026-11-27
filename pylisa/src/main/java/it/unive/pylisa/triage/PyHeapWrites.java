@@ -7,8 +7,10 @@ import it.unive.lisa.program.cfg.NativeCFG;
 import it.unive.lisa.program.cfg.edge.Edge;
 import it.unive.lisa.program.cfg.statement.Statement;
 import it.unive.lisa.program.cfg.statement.literal.StringLiteral;
+import it.unive.lisa.program.type.Int32Type;
 import it.unive.lisa.triage.model.HeapModel;
 import it.unive.lisa.triage.model.HeapWrites;
+import it.unive.lisa.type.Type;
 import it.unive.lisa.util.datastructures.graph.GraphVisitor;
 import it.unive.pylisa.cfg.expression.ListCreation;
 import it.unive.pylisa.cfg.expression.PyAttributeAccess;
@@ -20,6 +22,7 @@ import it.unive.pylisa.libraries.collections.NamedTupleBuiltin;
 import it.unive.pylisa.libraries.dicts.DictModel;
 import it.unive.pylisa.libraries.dynamic.Eval;
 import it.unive.pylisa.libraries.dynamic.Exec;
+import it.unive.pylisa.libraries.lists.ListModel;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -120,6 +123,15 @@ public class PyHeapWrites
 	@Override
 	public Set<String> arrayProperties() {
 		return Collections.emptySet();
+	}
+
+	/**
+	 * The length of lists (see {@link ListModel#LENGTH}) is always an
+	 * {@code int}.
+	 */
+	@Override
+	public Map<String, Type> fieldTypes() {
+		return Map.of(ListModel.LENGTH, Int32Type.INSTANCE);
 	}
 
 	private Written compute(
