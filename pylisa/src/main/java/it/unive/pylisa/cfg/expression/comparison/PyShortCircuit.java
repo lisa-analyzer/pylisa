@@ -126,7 +126,12 @@ public abstract class PyShortCircuit extends BinaryExpression {
 					canDecide = true;
 					AnalysisState<A> assumed = analysis.assume(postLeft, decidedByTrue() ? cond : negated, context,
 							left, this);
-					decided = decided.lub(assumed.withExecutionExpression(value));
+					// yielded by this operator (so that the executions where it
+					// yields the right operand are not mistaken for the ones
+					// yielding this value, that the left operand computed in
+					// both)
+					if (!assumed.getExecutionState().isBottom())
+						decided = decided.lub(analysis.smallStepSemantics(assumed, value, context, this));
 				}
 				if (decidedByTrue() ? maybeFalse : maybeTrue) {
 					// the right operand is evaluated
@@ -156,7 +161,12 @@ public abstract class PyShortCircuit extends BinaryExpression {
 				// expressions left on its stack
 				result = result.lub(postRight.withExecution(postRight.getExecution().bottom()));
 			else {
-				result = result.lub(postRight);
+				// the values of the right operand are yielded by this operator
+				// (see the ones of the left operand)
+				AnalysisState<A> yielded = postRight.bottomExecution();
+				for (SymbolicExpression value : postRight.getExecutionExpressions())
+					yielded = yielded.lub(analysis.smallStepSemantics(postRight, value, context, this));
+				result = result.lub(yielded);
 				getMetaVariables().addAll(right.getMetaVariables());
 			}
 		}
