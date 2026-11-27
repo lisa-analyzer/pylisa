@@ -1,5 +1,9 @@
 package it.unive.pylisa.cfg.expression;
 
+import it.unive.lisa.program.cfg.ProgramPoint;
+
+import it.unive.lisa.analysis.CombinationSemantics;
+
 import it.unive.lisa.analysis.AbstractDomain;
 import it.unive.lisa.analysis.AbstractLattice;
 import it.unive.lisa.analysis.Analysis;
@@ -156,14 +160,24 @@ public class DictionaryCreation extends NaryExpression {
 				continue;
 			}
 			PyExceptions.Raising<A, D> raising = new PyExceptions.Raising<>(analysis, context);
+			// each entry is written in the executions computing its key and
+			// value (see ofCombination)
+			Expression[] subs = getSubExpressions();
+			ProgramPoint[] operands = new ProgramPoint[] { subs[i], subs[i + 1] };
+			boolean single = params[i].size() == 1 && params[i + 1].size() == 1;
+			boolean singleKey = params[i].size() == 1;
+			AnalysisState<A> from = current;
 			for (SymbolicExpression key : params[i])
-				for (SymbolicExpression value : params[i + 1])
-					if (params[i].size() == 1 && DictModel.trackedKey(key) != null)
-						// an entry whose key is tracked
-						next = next.lub(analysis.assign(current, new AccessChild(Untyped.INSTANCE, deref,
-								DictModel.child(DictModel.trackedKey(key), loc), loc), value, context, this));
-					else
-						next = next.lub(DictModel.write(analysis, context, current, dict, key, value, this, raising));
+				for (SymbolicExpression value : params[i + 1]) {
+					CombinationSemantics<A> write = s -> singleKey && DictModel.trackedKey(key) != null
+							// an entry whose key is tracked
+							? analysis.assign(s, new AccessChild(Untyped.INSTANCE, deref,
+									DictModel.child(DictModel.trackedKey(key), loc), loc), value, context, this)
+							: DictModel.write(analysis, context, s, dict, key, value, this, raising);
+					next = next.lub(single ? write.compute(from)
+							: analysis.ofCombination(from, context, this, operands,
+									new SymbolicExpression[] { key, value }, write));
+				}
 			current = raising.moveFrom(next);
 			i += 2;
 		}
