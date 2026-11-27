@@ -126,12 +126,7 @@ public abstract class PyShortCircuit extends BinaryExpression {
 					canDecide = true;
 					AnalysisState<A> assumed = analysis.assume(postLeft, decidedByTrue() ? cond : negated, context,
 							left, this);
-					// yielded by this operator (so that the executions where it
-					// yields the right operand are not mistaken for the ones
-					// yielding this value, that the left operand computed in
-					// both)
-					if (!assumed.getExecutionState().isBottom())
-						decided = decided.lub(analysis.smallStepSemantics(assumed, value, context, this));
+					decided = decided.lub(assumed.withExecutionExpression(value));
 				}
 				if (decidedByTrue() ? maybeFalse : maybeTrue) {
 					// the right operand is evaluated
@@ -141,44 +136,57 @@ public abstract class PyShortCircuit extends BinaryExpression {
 				}
 			}
 
-		AnalysisState<A> result = postLeft.bottomExecution();
 		AnalysisState<A> postRight = null;
-		if (canDecide && !decided.getExecutionState().isBottom()) {
-			// the value of the left operand is the value of this expression:
-			// its meta variables are forgotten by the statement that consumes
-			// it
-			result = result.lub(decided);
-			getMetaVariables().addAll(left.getMetaVariables());
-		}
 		if (canContinue) {
 			// the value of the left operand is consumed here
 			postRight = right.forwardSemantics(
 					other.forgetIdentifiers(left.getMetaVariables(), this), interprocedural, expressions);
 			expressions.put(right, postRight);
-			if (postRight.getExecutionState().isBottom())
+		}
+		boolean completes = postRight != null && !postRight.getExecutionState().isBottom();
+		// also when the left operand never decides the result, where the
+		// combination is equivalent to the right operand: the expressions of
+		// this operator are then the same in all the iterations of a loop
+		ExpressionSet combined = completes ? combine(analysis, postLeft, postRight, context) : null;
+
+		AnalysisState<A> result = postLeft.bottomExecution();
+		if (canDecide && !decided.getExecutionState().isBottom()) {
+			// the value of the left operand is the value of this expression:
+			// its meta variables are forgotten by the statement that consumes
+			// it
+			result = result.lub(combined != null ? decided : yielded(analysis, decided, context));
+			getMetaVariables().addAll(left.getMetaVariables());
+		}
+		if (postRight != null)
+			if (!completes)
 				// the right operand never completes normally (e.g., it
 				// raises): only its errors contribute, and not the
 				// expressions left on its stack
 				result = result.lub(postRight.withExecution(postRight.getExecution().bottom()));
 			else {
-				// the values of the right operand are yielded by this operator
-				// (see the ones of the left operand)
-				AnalysisState<A> yielded = postRight.bottomExecution();
-				for (SymbolicExpression value : postRight.getExecutionExpressions())
-					yielded = yielded.lub(analysis.smallStepSemantics(postRight, value, context, this));
-				result = result.lub(yielded);
+				result = result.lub(combined != null ? postRight : yielded(analysis, postRight, context));
 				getMetaVariables().addAll(right.getMetaVariables());
 			}
-		}
-		// also when the left operand never decides the result, where the
-		// combination is equivalent to the right operand: the expressions of
-		// this operator are then the same in all the iterations of a loop
-		if (postRight != null && !postRight.getExecutionState().isBottom()) {
-			ExpressionSet combined = combine(analysis, postLeft, postRight, context);
-			if (combined != null)
-				result = result.withExecutionExpressions(combined);
-		}
+		if (combined != null)
+			result = result.withExecutionExpressions(combined);
 		return result;
+	}
+
+	// the given state of the executions where this operator yields the values
+	// computed by one of its operands, as computed by this operator: the
+	// executions where it yields the other operand are not mistaken for the
+	// ones yielding these values (e.g., the value of the left operand, that it
+	// computed in both); not used when the result is the combination of the
+	// operands, that this operator computes in all the executions
+	private <A extends AbstractLattice<A>, D extends AbstractDomain<A>> AnalysisState<A> yielded(
+			Analysis<A, D> analysis,
+			AnalysisState<A> state,
+			ScopeId<A> context)
+			throws SemanticException {
+		AnalysisState<A> yielded = state.bottomExecution();
+		for (SymbolicExpression value : state.getExecutionExpressions())
+			yielded = yielded.lub(analysis.smallStepSemantics(state, value, context, this));
+		return yielded;
 	}
 
 	// the conjunction (or disjunction) of the values of the operands, if they
