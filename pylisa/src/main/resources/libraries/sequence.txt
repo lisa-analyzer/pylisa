@@ -28,12 +28,12 @@ sealed class List extends Sequence:
 	method __mul__: it.unive.pylisa.libraries.lists.ListMul
 		libtype List*
 		param self libtype List*
-		param other type it.unive.lisa.program.type.Int32Type::INSTANCE
+		param other type it.unive.lisa.type.Untyped::INSTANCE
 
 	method __rmul__: it.unive.pylisa.libraries.lists.ListRMul
 		libtype List*
 		param self libtype List*
-		param other type it.unive.lisa.program.type.Int32Type::INSTANCE
+		param other type it.unive.lisa.type.Untyped::INSTANCE
 
 	method __eq__: it.unive.pylisa.libraries.lists.ListEq
 		type it.unive.lisa.program.type.BoolType::INSTANCE
