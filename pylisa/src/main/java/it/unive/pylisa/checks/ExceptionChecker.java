@@ -78,6 +78,32 @@ public class ExceptionChecker<A extends AbstractLattice<A>, D extends AbstractDo
 			LibrarySpecificationProvider.KEY_ERROR,
 			LibrarySpecificationProvider.INDEX_ERROR);
 
+	/**
+	 * The exceptions checked by this checker, among
+	 * {@link #PROPERTY_EXCEPTIONS}.
+	 */
+	private final List<String> exceptions;
+
+	/**
+	 * Builds the checker of all the properties of SV-COMP.
+	 */
+	public ExceptionChecker() {
+		this(PROPERTY_EXCEPTIONS);
+	}
+
+	/**
+	 * Builds the checker of the given exceptions only (e.g. the ones of a
+	 * property, see {@link SVCOMPProperty#getExceptions()}): no warning is
+	 * raised for the others.
+	 *
+	 * @param exceptions the exceptions to check, among
+	 *                       {@link #PROPERTY_EXCEPTIONS}
+	 */
+	public ExceptionChecker(
+			List<String> exceptions) {
+		this.exceptions = List.copyOf(exceptions);
+	}
+
 	@Override
 	public boolean visit(
 			SemanticTool<A, D> tool,
@@ -117,7 +143,7 @@ public class ExceptionChecker<A extends AbstractLattice<A>, D extends AbstractDo
 			// the statements raising each exception
 			Set<Statement> throwers = new HashSet<>();
 			raised.values().forEach(throwers::addAll);
-			for (String exception : PROPERTY_EXCEPTIONS) {
+			for (String exception : exceptions) {
 				PyClassType cls = PyClassType.lookup(exception);
 				if (cls == null)
 					continue;

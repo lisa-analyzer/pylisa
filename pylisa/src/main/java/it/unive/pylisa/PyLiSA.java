@@ -31,6 +31,7 @@ import it.unive.pylisa.analysis.types.PyInferredTypes;
 import it.unive.pylisa.checks.DataframeDumper;
 import it.unive.pylisa.checks.DataframeStructureConstructor;
 import it.unive.pylisa.checks.ExceptionChecker;
+import it.unive.pylisa.checks.SVCOMPProperty;
 import it.unive.pylisa.checks.SVCOMPVerifier;
 import it.unive.pylisa.interprocedural.PyEntryStateContextBasedAnalysis;
 import it.unive.ros.application.PythonROSNodeBuilder;
@@ -41,7 +42,9 @@ import it.unive.ros.application.exceptions.ROSNodeBuildException;
 import it.unive.ros.models.rclpy.ROSNetwork;
 import java.io.IOException;
 import java.lang.management.ManagementFactory;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import org.apache.commons.cli.CommandLine;
 import org.apache.commons.cli.CommandLineParser;
 import org.apache.commons.cli.DefaultParser;
@@ -69,6 +72,12 @@ public class PyLiSA {
 	 * ({@code --time-limit}), or {@code 0}.
 	 */
 	private static long verificationDeadline = 0;
+
+	/**
+	 * The exceptions that the checker of the properties checks: those of the
+	 * properties given with {@code --svcomp-property}, or all of them.
+	 */
+	private static List<String> checkedExceptions = ExceptionChecker.PROPERTY_EXCEPTIONS;
 
 	/**
 	 * The time left, out of the time limit, for writing the results after the
@@ -155,6 +164,13 @@ public class PyLiSA {
 				.required(false)
 				.build();
 
+		Option svcompProperty = Option.builder()
+				.longOpt("svcomp-property")
+				.hasArg()
+				.desc("SV-COMP property file of the task: only the violations of the property are checked. The "
+						+ "option can be repeated. A file that is not the one of a supported property is an error")
+				.build();
+
 		Option mode = Option.builder("m")
 				.longOpt("mode")
 				.hasArg()
@@ -199,6 +215,7 @@ public class PyLiSA {
 		options.addOption(z3Path);
 		options.addOption(timeLimit);
 		options.addOption(mode);
+		options.addOption(svcompProperty);
 		options.addOption(version);
 		options.addOption(noHtmlOutput);
 		options.addOption(dumpExcs);
@@ -281,6 +298,26 @@ public class PyLiSA {
 				long start = ManagementFactory.getRuntimeMXBean().getStartTime();
 				verificationDeadline = start + limit
 						- Math.min(MAX_RESULTS_MILLIS, (long) (limit * RESULTS_FRACTION));
+			}
+
+			checkedExceptions = ExceptionChecker.PROPERTY_EXCEPTIONS;
+			if (cmd.hasOption("svcomp-property")) {
+				List<String> exceptions = new ArrayList<>();
+				for (String propertyFile : cmd.getOptionValues("svcomp-property")) {
+					SVCOMPProperty property;
+					try {
+						property = SVCOMPProperty.read(propertyFile);
+					} catch (IOException | RuntimeException e) {
+						throw new ParseException(
+								"Cannot read the property file " + propertyFile + ": " + e.getMessage());
+					}
+					if (property == null)
+						throw new ParseException("Unsupported property in " + propertyFile);
+					for (String exception : property.getExceptions())
+						if (!exceptions.contains(exception))
+							exceptions.add(exception);
+				}
+				checkedExceptions = exceptions;
 			}
 
 			interprocedural = cmd.getOptionValue("i", "EntryState");
@@ -489,7 +526,7 @@ public class PyLiSA {
 		switch (checkerName) {
 		case "Assert":
 			// the properties of the SV-COMP benchmarks
-			conf.semanticChecks.add(new ExceptionChecker<>());
+			conf.semanticChecks.add(new ExceptionChecker<>(checkedExceptions));
 			break;
 		case "":
 			break;
